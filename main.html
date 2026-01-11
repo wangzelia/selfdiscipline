@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- 中英双语标题 -->
+    <title>星露谷自律生活 / Stardew Self-Discipline</title>
+    
+    <!-- 引入字体 -->
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    
+    <!-- 引入 CSS (仅main.html有，其他页面如果报错可以去掉这行，或者加上) -->
+    <link rel="stylesheet" href="style.css">
+    
+    <!-- 如果是主页面，引入 CSS -->
+    <link rel="stylesheet" href="style.css">
+
+    <!-- 像素番茄图标 (Base64格式) -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='25' y='25' width='50' height='50' fill='%23e67e22'/><rect x='35' y='15' width='30' height='10' fill='%2327ae60'/></svg>">
+
+    <!-- 额外的 Modal 样式 (放在 head 或者 style.css 里都可以，这里为了方便直接写在 HTML 里) -->
+    <style>
+        /* 自定义输入弹窗样式 */
+        #custom-modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5); z-index: 9999;
+            justify-content: center; align-items: center;
+        }
+        #custom-modal-content {
+            background: #fff; padding: 30px; border: 6px solid #000;
+            box-shadow: 12px 12px 0px rgba(0,0,0,0.3); text-align: center; width: 400px;
+        }
+        #task-input {
+            width: 90%; padding: 15px; font-family: 'Press Start 2P', cursive; 
+            border: 4px solid #000; font-size: 0.8rem;
+            margin-bottom: 20px; outline: none;
+            box-sizing: border-box;
+            background: #f9f9f9;
+        }
+        #task-input:focus { background: #fff; border-color: #f1c40f; }
+        .modal-actions { display: flex; justify-content: center; gap: 20px; }
+    </style>
+</head>
+<body>
+
+    <nav>
+        <a href="main.html" class="active">🏠 主页</a>
+        <a href="farm.html">🚜 农场</a>
+        <a href="cafe.html">🐱 猫咖</a>
+        <a href="fishing.html">🎣 钓鱼台</a>
+        <div class="status-pill">💰 <span id="nav-gold">0</span></div>
+    </nav>
+
+    <div class="container">
+        <!-- 番茄钟 -->
+        <div class="card">
+            <h2>🍅 自律番茄钟</h2>
+            <div style="font-size: 5rem; margin: 20px;">🍅</div>
+            <div id="timer">25:00</div>
+            <div>
+                <button class="btn" onclick="startFocus()">开始专注</button>
+                <button class="btn btn-red" onclick="resetFocus()">放弃</button>
+            </div>
+            <p style="font-size: 0.7rem; color: #555; margin-top: 20px;">专注奖励: 100G + 50XP</p>
+        </div>
+
+        <!-- To-Do List -->
+        <div class="card todo-main-section">
+            <h2>📝 To-Do List</h2>
+            <div class="todo-grid">
+                <!-- 每日任务 -->
+                <div class="todo-col col-daily">
+                    <div class="todo-title">🔥 每日 Daily</div>
+                    <div id="list-daily"></div>
+                    <div class="add-task-btn" onclick="openAddModal('daily')">+</div>
+                </div>
+
+                <!-- 每周任务 -->
+                <div class="todo-col col-weekly">
+                    <div class="todo-title">📅 每周 Weekly</div>
+                    <div id="list-weekly"></div>
+                    <div class="add-task-btn" onclick="openAddModal('weekly')">+</div>
+                </div>
+
+                <!-- 长期目标 -->
+                <div class="todo-col col-long">
+                    <div class="todo-title">🌱 长期 Long</div>
+                    <div id="list-long"></div>
+                    <div class="add-task-btn" onclick="openAddModal('long')">+</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 统计 -->
+        <div class="card">
+            <h2>📊 成就统计</h2>
+            <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:10px;">
+                <span>等级 Lv.<span id="level">1</span></span>
+                <span id="xp-text">0/100 XP</span>
+            </div>
+            <div class="bar-container"><div class="bar-fill" id="xp-bar"></div></div>
+            <p style="text-align: left; font-size: 0.7rem; margin-top: 20px; line-height: 1.8;">
+                🕒 今日专注: <span id="study-time">0</span> 分钟<br>
+                🏆 解锁鱼类: <span id="fish-count">0</span> 种<br>
+                🐱 拥有猫咪: <span id="cat-count">0</span> 只
+            </p>
+        </div>
+    </div>
+
+    <!-- === 自定义输入弹窗 HTML 结构 === -->
+    <div id="custom-modal">
+        <div id="custom-modal-content">
+            <h2 style="color: #e67e22; border:none;">新增任务</h2>
+            <input type="text" id="task-input" placeholder="在此输入任务内容...">
+            <div class="modal-actions">
+                <button class="btn" onclick="confirmAddTask()">确定</button>
+                <button class="btn btn-red" onclick="closeCustomModal()">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const saveKey = 'pixelFarm_v4';
+        let game = JSON.parse(localStorage.getItem(saveKey)) || {
+            gold: 200, xp: 0, level: 1, nextLvl: 100, studyMins: 0,
+            crops: Array(9).fill(null).map(()=>({type:null, stage:0, watered:false})),
+            cats: [{id:1, type:0, happy:0}, {id:2, type:1, happy:0}],
+            caughtFish: [],
+            timerTime: 1500, timerRunning: false,
+            inventory: {},
+            tasks: [
+                { id: 1, text: '背单词', type: 'daily', done: false },
+                { id: 2, text: '健身30分钟', type: 'daily', done: false },
+                { id: 3, text: '整理本周笔记', type: 'weekly', done: false },
+                { id: 4, text: '攒够1000G', type: 'long', done: false }
+            ]
+        };
+
+        // 兼容旧存档：如果没有tasks，初始化
+        if (!game.tasks) {
+            game.tasks = [
+                { id: Date.now(), text: '背单词', type: 'daily', done: false },
+                { id: Date.now()+1, text: '晨跑', type: 'daily', done: false },
+                { id: Date.now()+2, text: '整理房间', type: 'weekly', done: false },
+                { id: Date.now()+3, text: '存款5000G', type: 'long', done: false }
+            ];
+            localStorage.setItem(saveKey, JSON.stringify(game));
+        }
+
+        function save() { localStorage.setItem(saveKey, JSON.stringify(game)); updateUI(); }
+        function updateUI() {
+            document.getElementById('nav-gold').innerText = game.gold;
+            document.getElementById('level').innerText = game.level;
+            document.getElementById('xp-text').innerText = `${game.xp}/${game.nextLvl} XP`;
+            document.getElementById('xp-bar').style.width = (game.xp/game.nextLvl*100)+'%';
+            document.getElementById('study-time').innerText = game.studyMins;
+            document.getElementById('fish-count').innerText = game.caughtFish.length;
+            document.getElementById('cat-count').innerText = game.cats.length;
+        }
+        
+        let timerInt;
+        function startFocus() {
+            if(game.timerRunning) return;
+            game.timerRunning = true;
+            playSound('start');
+            
+            timerInt = setInterval(() => {
+                game.timerTime--;
+                const m = Math.floor(game.timerTime/60).toString().padStart(2,'0');
+                const s = (game.timerTime%60).toString().padStart(2,'0');
+                document.getElementById('timer').innerText = `${m}:${s}`;
+                
+                if(game.timerTime <= 0) {
+                    clearInterval(timerInt);
+                    game.timerRunning = false;
+                    game.timerTime = 1500;
+                    game.gold += 100;
+                    addXp(50);
+                    game.studyMins += 25;
+                    playSound('levelup');
+                    alert("🎉 专注完成！获得金币与经验！");
+                    save();
+                }
+            }, 1000);
+        }
+        
+        function resetFocus() {
+            clearInterval(timerInt);
+            game.timerRunning = false;
+            game.timerTime = 1500;
+            document.getElementById('timer').innerText = "25:00";
+            playSound('cancel');
+        }
+
+        function addXp(amt) {
+            game.xp += amt; 
+            if(game.xp >= game.nextLvl) { 
+                game.level++; game.xp -= game.nextLvl; game.nextLvl *= 1.5;
+                playSound('levelup');
+                alert(`🆙 升级了！等级 ${game.level}`);
+            }
+        }
+
+        // === To-Do List 逻辑 (更新版：增加删除功能) ===
+        function renderTodos() {
+            ['daily', 'weekly', 'long'].forEach(type => {
+                const container = document.getElementById(`list-${type}`);
+                container.innerHTML = '';
+                
+                game.tasks.filter(t => t.type === type).forEach(task => {
+                    const div = document.createElement('div');
+                    div.className = `task-item ${task.done ? 'completed' : ''}`;
+                    
+                    // 1. 文字部分
+                    const span = document.createElement('span');
+                    span.innerText = task.text;
+                    div.appendChild(span);
+
+                    // 2. 点击 div 切换完成状态
+                    div.onclick = (e) => toggleTodo(task.id);
+
+                    // 3. 删除按钮部分
+                    const btn = document.createElement('div');
+                    btn.className = 'delete-btn';
+                    btn.innerText = '✖';
+                    // 重要：阻止冒泡，防止点击删除时触发 div 的点击事件
+                    btn.onclick = (e) => {
+                        e.stopPropagation();
+                        deleteTodo(task.id);
+                    };
+                    
+                    div.appendChild(btn);
+                    container.appendChild(div);
+                });
+            });
+        }
+
+        function toggleTodo(id) {
+            const task = game.tasks.find(t => t.id === id);
+            if(task) {
+                task.done = !task.done;
+                save();
+                renderTodos();
+            }
+        }
+
+        // === 新增：删除任务逻辑 ===
+        function deleteTodo(id) {
+            // 直接删除，不使用 confirm (防止被安全策略拦截)
+            game.tasks = game.tasks.filter(t => t.id !== id);
+            save();
+            renderTodos();
+        }
+
+        // === 模态框逻辑 ===
+        let currentTaskType = '';
+
+        function openAddModal(type) {
+            currentTaskType = type;
+            document.getElementById('custom-modal').style.display = 'flex';
+            document.getElementById('task-input').value = '';
+            setTimeout(() => document.getElementById('task-input').focus(), 100);
+        }
+
+        function closeCustomModal() {
+            document.getElementById('custom-modal').style.display = 'none';
+        }
+
+        function confirmAddTask() {
+            const text = document.getElementById('task-input').value;
+            if (text && text.trim() !== "") {
+                game.tasks.push({
+                    id: Date.now(),
+                    text: text,
+                    type: currentTaskType,
+                    done: false
+                });
+                save();
+                renderTodos();
+                closeCustomModal();
+            } else {
+                const input = document.getElementById('task-input');
+                input.style.borderColor = 'red';
+                setTimeout(() => input.style.borderColor = '#000', 500);
+            }
+        }
+
+        // 支持回车键确认
+        document.getElementById('task-input').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') {
+                confirmAddTask();
+            }
+        });
+
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if(ctx.state==='suspended') ctx.resume();
+            const osc=ctx.createOscillator(); const g=ctx.createGain();
+            osc.connect(g); g.connect(ctx.destination);
+            if(type==='start') { osc.type = 'square'; osc.frequency.setValueAtTime(440, ctx.currentTime); osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime+0.1); g.gain.setValueAtTime(0.1, ctx.currentTime); osc.start(); osc.stop(ctx.currentTime+0.1); }
+            else if (type === 'coin') { osc.type = 'sine'; osc.frequency.setValueAtTime(1200, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime+0.2); osc.start(); osc.stop(ctx.currentTime+0.2); }
+            else if (type === 'levelup') { osc.type = 'triangle'; osc.frequency.setValueAtTime(440, ctx.currentTime); osc.frequency.setValueAtTime(554, ctx.currentTime+0.1); osc.frequency.setValueAtTime(659, ctx.currentTime+0.2); g.gain.linearRampToValueAtTime(0, ctx.currentTime+0.6); osc.start(); osc.stop(ctx.currentTime+0.6); }
+            else if (type === 'meow') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(600, ctx.currentTime); osc.frequency.exponentialRampToValueAtTime(300, ctx.currentTime+0.3); g.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime+0.3); osc.start(); osc.stop(ctx.currentTime+0.3); }
+            else if (type === 'catch') { osc.type = 'square'; osc.frequency.setValueAtTime(200, ctx.currentTime); osc.frequency.linearRampToValueAtTime(600, ctx.currentTime+0.1); g.gain.setValueAtTime(0.1, ctx.currentTime); osc.start(); osc.stop(ctx.currentTime+0.2); }
+            else if (type === 'cancel') { osc.frequency.setValueAtTime(150, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime+0.2); osc.start(); osc.stop(ctx.currentTime+0.2); }
+        }
+
+        window.onload = () => {
+            if(game.timerRunning) resetFocus(); 
+            updateUI();
+            renderTodos();
+        };
+    </script>
+</body>
+</html>
